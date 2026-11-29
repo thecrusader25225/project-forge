@@ -1,0 +1,185 @@
+from datetime import datetime, timezone
+from sqlalchemy import (
+    String, Text, DateTime, Integer, Float, Boolean, ForeignKey,
+    UniqueConstraint, Index, JSON
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+from forge.db import Base
+
+
+def utcnow():
+    return datetime.now(timezone.utc)
+
+
+class Source(Base):
+    __tablename__ = "sources"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(40), index=True)
+    name: Mapped[str] = mapped_column(String(200))
+    url: Mapped[str] = mapped_column(Text)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    last_collected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    signals = relationship("Signal", back_populates="source")
+
+
+class Signal(Base):
+    __tablename__ = "signals"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    source_id: Mapped[int] = mapped_column(ForeignKey("sources.id"), index=True)
+    external_id: Mapped[str] = mapped_column(String(500))
+    content_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    title: Mapped[str] = mapped_column(Text)
+    body: Mapped[str] = mapped_column(Text, default="")
+    url: Mapped[str] = mapped_column(Text)
+    author: Mapped[str | None] = mapped_column(String(300))
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    collected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    raw_metadata: Mapped[dict] = mapped_column(JSON, default=dict)
+    analysis: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    analysis_status: Mapped[str] = mapped_column(String(40), default="pending", index=True)
+    source = relationship("Source", back_populates="signals")
+    opportunity_links = relationship("OpportunitySignal", back_populates="signal",
+                                     cascade="all, delete-orphan")
+    __table_args__ = (UniqueConstraint("source_id", "external_id", name="uq_source_external"),)
+
+
+class Opportunity(Base):
+    __tablename__ = "opportunities"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    fingerprint: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    title: Mapped[str] = mapped_column(String(300))
+    problem_statement: Mapped[str] = mapped_column(Text)
+    proposed_solution: Mapped[str] = mapped_column(Text, default="")
+    target_user: Mapped[str] = mapped_column(String(300), default="Unknown")
+    category: Mapped[str] = mapped_column(String(100), default="General", index=True)
+    feasibility: Mapped[str] = mapped_column(String(30), default="unknown")
+    status: Mapped[str] = mapped_column(String(40), default="discovered", index=True)
+    score: Mapped[float] = mapped_column(Float, default=0.0)
+    signal_count: Mapped[int] = mapped_column(Integer, default=0)
+    source_count: Mapped[int] = mapped_column(Integer, default=0)
+    evidence_summary: Mapped[str] = mapped_column(Text, default="")
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    links = relationship("OpportunitySignal", back_populates="opportunity",
+                         cascade="all, delete-orphan")
+
+
+class OpportunitySignal(Base):
+    __tablename__ = "opportunity_signals"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    opportunity_id: Mapped[int] = mapped_column(ForeignKey("opportunities.id"), index=True)
+    signal_id: Mapped[int] = mapped_column(ForeignKey("signals.id"), index=True)
+    opportunity = relationship("Opportunity", back_populates="links")
+    signal = relationship("Signal", back_populates="opportunity_links")
+    __table_args__ = (UniqueConstraint("opportunity_id", "signal_id", name="uq_opportunity_signal"),)
+
+
+class CollectionRun(Base):
+    __tablename__ = "collection_runs"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    status: Mapped[str] = mapped_column(String(30), default="running")
+    signals_found: Mapped[int] = mapped_column(Integer, default=0)
+    signals_new: Mapped[int] = mapped_column(Integer, default=0)
+    errors: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
+Index("ix_signal_collected", Signal.collected_at)
+
+
+class SignalEmbedding(Base):
+    """Persisted embedding for a signal."""
+    __tablename__ = "signal_embeddings"
+
+    id: Mapped[int] = mapped_column(
+        Integer,
+        primary_key=True,
+    )
+
+    signal_id: Mapped[int] = mapped_column(
+        ForeignKey("signals.id", ondelete="CASCADE"),
+        unique=True,
+        index=True,
+    )
+
+    model: Mapped[str] = mapped_column(
+        String(200),
+        index=True,
+    )
+
+    vector: Mapped[list] = mapped_column(JSON)
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utcnow,
+    )
+
+
+class ProblemCluster(Base):
+    """A semantic group of signals, not a validated opportunity."""
+    __tablename__ = "problem_clusters"
+
+    id: Mapped[int] = mapped_column(
+        Integer,
+        primary_key=True,
+    )
+
+    label: Mapped[str] = mapped_column(String(500))
+
+    centroid: Mapped[list] = mapped_column(JSON)
+
+    embedding_model: Mapped[str] = mapped_column(
+        String(200),
+    )
+
+    signal_count: Mapped[int] = mapped_column(
+        Integer,
+        default=0,
+    )
+
+    status: Mapped[str] = mapped_column(
+        String(40),
+        default="unreviewed",
+        index=True,
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utcnow,
+    )
+
+
+class ClusterSignal(Base):
+    """Association between a signal and its semantic cluster."""
+    __tablename__ = "cluster_signals"
+
+    id: Mapped[int] = mapped_column(
+        Integer,
+        primary_key=True,
+    )
+
+    cluster_id: Mapped[int] = mapped_column(
+        ForeignKey("problem_clusters.id", ondelete="CASCADE"),
+        index=True,
+    )
+
+    signal_id: Mapped[int] = mapped_column(
+        ForeignKey("signals.id", ondelete="CASCADE"),
+        index=True,
+    )
+
+    similarity: Mapped[float] = mapped_column(
+        Float,
+        default=0.0,
+    )
+
+    __table_args__ = (
+        UniqueConstraint(
+            "cluster_id",
+            "signal_id",
+            name="uq_cluster_signal",
+        ),
+    )
+
+

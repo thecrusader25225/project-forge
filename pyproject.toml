@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "project-forge"
+version = "0.1.0"
+description = "Local-first autonomous software opportunity discovery engine"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+  "httpx>=0.27,<1",
+  "SQLAlchemy>=2.0,<3",
+  "pydantic>=2.7,<3",
+  "pydantic-settings>=2.2,<3",
+  "PyYAML>=6,<7",
+  "python-dateutil>=2.9,<3",
+  "typer>=0.12,<1",
+  "rich>=13.7,<15",
+]
+
+[project.optional-dependencies]
+api = ["fastapi>=0.111,<1", "uvicorn[standard]>=0.30,<1"]
+dev = ["pytest>=8,<9", "pytest-cov>=5,<7", "ruff>=0.5,<1"]
+
+[project.scripts]
+forge = "forge.cli:app"
+
+[tool.setuptools.packages.find]
+include = ["forge*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"

@@ -1,0 +1,44 @@
+
+github:
+  enabled: true
+  queries:
+    # Explicit unmet capability
+    - 'is:issue is:open "feature request"'
+    - 'is:issue is:open "missing feature"'
+    - 'is:issue is:open "not supported"'
+
+    # Workarounds and limitations
+    - 'is:issue is:open "workaround"'
+    - 'is:issue is:open "cannot" "because"'
+    - 'is:issue is:open "unable to"'
+
+    # Reliability and operational pain
+    - 'is:issue is:open "crashes"'
+    - 'is:issue is:open "memory leak"'
+    - 'is:issue is:open "performance issue"'
+
+  per_query: 20
+  sort: updated
+  order: desc
+
+hackernews:
+  enabled: true
+  queries:
+    - '"I wish there was"'
+    - '"looking for an alternative"'
+    - '"does anyone know a tool"'
+    - '"frustrated with"'
+    - '"missing feature"'
+
+  per_query: 20
+
+rss:
+  enabled: true
+  feeds:
+    - name: Hacker News Front Page
+      url: https://hnrss.org/frontpage
+
+    - name: GitHub Blog
+      url: https://github.blog/feed/
+
+  per_feed: 20
