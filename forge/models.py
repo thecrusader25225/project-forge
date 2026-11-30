@@ -183,3 +183,179 @@ class ClusterSignal(Base):
     )
 
 
+
+class Idea(Base):
+    """A normalized problem or unmet user need derived from evidence."""
+    __tablename__ = "ideas"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    fingerprint: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    statement: Mapped[str] = mapped_column(Text)
+    job_to_be_done: Mapped[str] = mapped_column(Text, default="")
+    affected_users: Mapped[list] = mapped_column(JSON, default=list)
+    category: Mapped[str] = mapped_column(String(100), default="Other", index=True)
+    impact: Mapped[str] = mapped_column(String(30), default="unknown")
+    frequency: Mapped[str] = mapped_column(String(30), default="unknown")
+    confidence: Mapped[str] = mapped_column(String(30), default="low")
+    evidence_count: Mapped[int] = mapped_column(Integer, default=0)
+    status: Mapped[str] = mapped_column(
+        String(40), default="active", index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow
+    )
+
+    evidence = relationship(
+        "IdeaSignal",
+        back_populates="idea",
+        cascade="all, delete-orphan",
+    )
+
+
+class IdeaSignal(Base):
+    """Traceability between a normalized idea and its original evidence."""
+    __tablename__ = "idea_signals"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    idea_id: Mapped[int] = mapped_column(
+        ForeignKey("ideas.id", ondelete="CASCADE"), index=True
+    )
+    signal_id: Mapped[int] = mapped_column(
+        ForeignKey("signals.id", ondelete="CASCADE"), index=True
+    )
+    contribution: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow
+    )
+
+    idea = relationship("Idea", back_populates="evidence")
+    signal = relationship("Signal")
+
+    __table_args__ = (
+        UniqueConstraint("idea_id", "signal_id", name="uq_idea_signal"),
+    )
+
+
+class ProductConcept(Base):
+    """A product hypothesis synthesized from one or more ideas."""
+    __tablename__ = "product_concepts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    fingerprint: Mapped[str] = mapped_column(
+        String(64), unique=True, index=True
+    )
+    title: Mapped[str] = mapped_column(String(300))
+    description: Mapped[str] = mapped_column(Text)
+    target_users: Mapped[list] = mapped_column(JSON, default=list)
+    user_value: Mapped[str] = mapped_column(Text, default="")
+    product_type: Mapped[str] = mapped_column(String(80), default="unknown")
+    differentiation_hypothesis: Mapped[str] = mapped_column(Text, default="")
+    core_capabilities: Mapped[list] = mapped_column(JSON, default=list)
+    feasibility: Mapped[str] = mapped_column(String(30), default="unknown")
+    evidence_strength: Mapped[str] = mapped_column(String(30), default="low")
+    portfolio_score: Mapped[float] = mapped_column(Float, default=0.0)
+    status: Mapped[str] = mapped_column(
+        String(40), default="proposed", index=True
+    )
+    pm_reasoning: Mapped[str] = mapped_column(Text, default="")
+    missing_evidence: Mapped[list] = mapped_column(JSON, default=list)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow
+    )
+
+    ideas = relationship(
+        "ConceptIdea",
+        back_populates="concept",
+        cascade="all, delete-orphan",
+    )
+
+
+class ConceptIdea(Base):
+    """Which ideas contributed to a product concept."""
+    __tablename__ = "concept_ideas"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    concept_id: Mapped[int] = mapped_column(
+        ForeignKey("product_concepts.id", ondelete="CASCADE"), index=True
+    )
+    idea_id: Mapped[int] = mapped_column(
+        ForeignKey("ideas.id", ondelete="CASCADE"), index=True
+    )
+    contribution: Mapped[str] = mapped_column(Text, default="")
+
+    concept = relationship("ProductConcept", back_populates="ideas")
+    idea = relationship("Idea")
+
+    __table_args__ = (
+        UniqueConstraint("concept_id", "idea_id", name="uq_concept_idea"),
+    )
+
+
+class PortfolioCycle(Base):
+    """One execution of the Product Manager's portfolio review."""
+    __tablename__ = "portfolio_cycles"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    status: Mapped[str] = mapped_column(String(40), default="running")
+    ideas_considered: Mapped[int] = mapped_column(Integer, default=0)
+    concepts_generated: Mapped[int] = mapped_column(Integer, default=0)
+    concepts_selected: Mapped[int] = mapped_column(Integer, default=0)
+    model: Mapped[str] = mapped_column(String(200), default="")
+    summary: Mapped[str] = mapped_column(Text, default="")
+    errors: Mapped[dict] = mapped_column(JSON, default=dict)
+    started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow
+    )
+    finished_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+
+class PortfolioSelection(Base):
+    """Ranked concept selection made during a portfolio cycle."""
+    __tablename__ = "portfolio_selections"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    cycle_id: Mapped[int] = mapped_column(
+        ForeignKey("portfolio_cycles.id", ondelete="CASCADE"), index=True
+    )
+    concept_id: Mapped[int] = mapped_column(
+        ForeignKey("product_concepts.id", ondelete="CASCADE"), index=True
+    )
+    rank: Mapped[int] = mapped_column(Integer)
+    score: Mapped[float] = mapped_column(Float, default=0.0)
+    rationale: Mapped[str] = mapped_column(Text, default="")
+
+    __table_args__ = (
+        UniqueConstraint("cycle_id", "concept_id", name="uq_cycle_concept"),
+        UniqueConstraint("cycle_id", "rank", name="uq_cycle_rank"),
+    )
+
+
+class ConceptRelationship(Base):
+    """Potential overlap or dependency between product concepts."""
+    __tablename__ = "concept_relationships"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    concept_a_id: Mapped[int] = mapped_column(
+        ForeignKey("product_concepts.id", ondelete="CASCADE"), index=True
+    )
+    concept_b_id: Mapped[int] = mapped_column(
+        ForeignKey("product_concepts.id", ondelete="CASCADE"), index=True
+    )
+    relationship_type: Mapped[str] = mapped_column(String(40))
+    similarity: Mapped[float] = mapped_column(Float, default=0.0)
+    explanation: Mapped[str] = mapped_column(Text, default="")
+
+    __table_args__ = (
+        UniqueConstraint(
+            "concept_a_id", "concept_b_id",
+            name="uq_concept_relationship",
+        ),
+    )

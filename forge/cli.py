@@ -14,7 +14,20 @@ from forge.semantic import (
 from forge.idea_bank import sync_idea_bank, idea_report
 from forge.models import Idea
 
+from forge.product_manager import (
+    run_portfolio_cycle,
+    portfolio_report,
+    concept_detail,
+)
+
 app = typer.Typer(help="Project Forge: local-first autonomous software opportunity discovery.")
+
+portfolio_app = typer.Typer(
+    help="Manage Product Manager portfolio cycles and product concepts."
+)
+
+app.add_typer(portfolio_app, name="portfolio")
+
 console = Console()
 
 
@@ -261,6 +274,159 @@ def show_ideas(
                     f"  • #{signal['id']} {signal['title'][:100]}"
                 )
                 console.print(f"    {signal['url']}")
+
+    finally:
+        db.close()
+
+
+@portfolio_app.command("run")
+def portfolio_run(
+    idea_limit: int = typer.Option(30, min=1, max=100),
+    select: int = typer.Option(3, min=1, max=3),
+):
+    """Run the Product Manager and select a non-overlapping portfolio."""
+    init_db()
+    db = SessionLocal()
+
+    try:
+        console.print(
+            "[cyan]Product Manager is reviewing the Idea Bank...[/cyan]"
+        )
+
+        result = run_portfolio_cycle(
+            db,
+            idea_limit=idea_limit,
+            selection_limit=select,
+        )
+
+        console.print_json(json.dumps(result))
+
+    except Exception as exc:
+        console.print(f"[red]Portfolio cycle failed: {exc}[/red]")
+        raise typer.Exit(code=1)
+
+    finally:
+        db.close()
+
+
+@portfolio_app.command("report")
+def portfolio_show_report(
+    limit: int = typer.Option(10, min=1, max=50),
+):
+    """Display the latest selected product portfolio."""
+    init_db()
+    db = SessionLocal()
+
+    try:
+        rows = portfolio_report(db, limit=limit)
+
+        if not rows:
+            console.print(
+                "[yellow]No completed portfolio cycle found.[/yellow]"
+            )
+            return
+
+        table = Table(
+            title="Project Forge — Selected Product Portfolio"
+        )
+
+        table.add_column("Rank", justify="right")
+        table.add_column("ID", justify="right")
+        table.add_column("Product")
+        table.add_column("Type")
+        table.add_column("Feasibility")
+        table.add_column("Evidence")
+        table.add_column("Status")
+
+        for row in rows:
+            table.add_row(
+                str(row["rank"]),
+                str(row["concept_id"]),
+                row["title"][:55],
+                row["product_type"],
+                row["feasibility"],
+                row["evidence_strength"],
+                row["status"],
+            )
+
+        console.print(table)
+
+        for row in rows:
+            console.print(f"\n[bold]#{row['rank']} {row['title']}[/bold]")
+            console.print(row["description"])
+            console.print(
+                f"Target users: {', '.join(row['target_users'])}"
+            )
+            console.print(f"Selection rationale: {row['rationale']}")
+
+    finally:
+        db.close()
+
+
+@portfolio_app.command("show")
+def portfolio_show_concept(
+    concept_id: int = typer.Argument(..., min=1),
+):
+    """Inspect a product concept and trace it to original evidence."""
+    init_db()
+    db = SessionLocal()
+
+    try:
+        result = concept_detail(db, concept_id)
+
+        if result is None:
+            console.print(
+                f"[red]Product concept {concept_id} not found.[/red]"
+            )
+            raise typer.Exit(code=1)
+
+        console.print(f"\n[bold]{result['title']}[/bold]")
+        console.print(f"Status: {result['status']}")
+        console.print(f"Type: {result['product_type']}")
+        console.print(f"Feasibility: {result['feasibility']}")
+        console.print(f"Evidence: {result['evidence_strength']}")
+
+        console.print("\n[bold]Description[/bold]")
+        console.print(result["description"])
+
+        console.print("\n[bold]Target users[/bold]")
+        for user in result["target_users"]:
+            console.print(f"  • {user}")
+
+        console.print("\n[bold]User value[/bold]")
+        console.print(result["user_value"])
+
+        console.print("\n[bold]Core capabilities[/bold]")
+        for capability in result["core_capabilities"]:
+            console.print(f"  • {capability}")
+
+        console.print("\n[bold]Differentiation hypothesis[/bold]")
+        console.print(result["differentiation_hypothesis"])
+
+        console.print("\n[bold]Product Manager reasoning[/bold]")
+        console.print(result["reasoning"])
+
+        console.print("\n[bold]Missing evidence[/bold]")
+        for item in result["missing_evidence"]:
+            console.print(f"  • {item}")
+
+        console.print("\n[bold]Idea Bank evidence[/bold]")
+
+        for idea in result["ideas"]:
+            console.print(
+                f"\n  Idea {idea['idea_id']} ({idea['role']})"
+            )
+            console.print(f"  {idea['statement']}")
+            console.print(
+                f"  Supporting signals: {idea['evidence_count']}"
+            )
+
+            for signal in idea["signals"]:
+                console.print(
+                    f"    • Signal #{signal['signal_id']}: "
+                    f"{signal['title'][:100]}"
+                )
+                console.print(f"      {signal['url']}")
 
     finally:
         db.close()

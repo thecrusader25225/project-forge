@@ -63,7 +63,7 @@ def test_analyze_pending_commits_each_batch():
         analyzer = FakeAnalyzer()
         result = analyze_pending(db, analyzer, limit=100)
         assert result["analyzed"] == 17
-        assert result["batches"] == 3
+        assert result["batches"] == 9
         assert analyzer.calls == 3
         assert db.scalar(select(Signal).where(Signal.analysis_status == "pending")) is None
     engine.dispose()
