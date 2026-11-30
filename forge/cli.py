@@ -51,11 +51,19 @@ def init():
 
 
 @app.command()
-def collect():
-    """Collect public signals from configured sources."""
+def collect(
+    target: int | None = typer.Option(
+        None,
+        min=1,
+        max=100000,
+        help="Stop after storing this many new signals.",
+    ),
+):
+    """Collect public signals using page-level persistence and checkpoints."""
     init_db()
-    result = collect_all()
+    result = collect_all(target=target)
     console.print_json(json.dumps(result))
+
 
 
 @app.command()

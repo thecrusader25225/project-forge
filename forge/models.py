@@ -479,3 +479,64 @@ class ThemeSynthesis(Base):
             name="uq_theme_synthesis_version"
         ),
     )
+
+
+
+class CollectionTask(Base):
+    """One query/feed collection task within a collection run."""
+    __tablename__ = "collection_tasks"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    run_id: Mapped[int] = mapped_column(
+        ForeignKey("collection_runs.id", ondelete="CASCADE"), index=True
+    )
+    source_kind: Mapped[str] = mapped_column(String(40), index=True)
+    task_key: Mapped[str] = mapped_column(String(500), index=True)
+    query: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(
+        String(30), default="pending", index=True
+    )
+
+    pages_fetched: Mapped[int] = mapped_column(Integer, default=0)
+    signals_found: Mapped[int] = mapped_column(Integer, default=0)
+    signals_new: Mapped[int] = mapped_column(Integer, default=0)
+    signals_duplicate: Mapped[int] = mapped_column(Integer, default=0)
+
+    error: Mapped[str | None] = mapped_column(Text)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        UniqueConstraint("run_id", "task_key", name="uq_collection_run_task"),
+    )
+
+
+class CollectionCheckpoint(Base):
+    """Durable pagination state for a source query or feed."""
+    __tablename__ = "collection_checkpoints"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    source_kind: Mapped[str] = mapped_column(String(40), index=True)
+    task_key: Mapped[str] = mapped_column(String(500))
+
+    # Examples: {"page": 3}, {"cursor": "opaque-value"}, {"offset": 200}
+    cursor: Mapped[dict] = mapped_column(JSON, default=dict)
+
+    pages_fetched: Mapped[int] = mapped_column(Integer, default=0)
+    items_seen: Mapped[int] = mapped_column(Integer, default=0)
+    items_new: Mapped[int] = mapped_column(Integer, default=0)
+
+    backfill_complete: Mapped[bool] = mapped_column(Boolean, default=False)
+    last_successful_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+    )
+
+    __table_args__ = (
+        UniqueConstraint(
+            "source_kind", "task_key",
+            name="uq_collection_checkpoint_task",
+        ),
+    )
