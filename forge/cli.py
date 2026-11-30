@@ -20,7 +20,19 @@ from forge.product_manager import (
     concept_detail,
 )
 
+from forge.thematic import (
+    embed_ideas,
+    build_themes,
+    theme_report,
+    theme_detail,
+)
+
 app = typer.Typer(help="Project Forge: local-first autonomous software opportunity discovery.")
+
+themes_app = typer.Typer(
+    help="Manage the persistent thematic knowledge layer."
+)
+app.add_typer(themes_app, name="themes")
 
 portfolio_app = typer.Typer(
     help="Manage Product Manager portfolio cycles and product concepts."
@@ -427,6 +439,107 @@ def portfolio_show_concept(
                     f"{signal['title'][:100]}"
                 )
                 console.print(f"      {signal['url']}")
+
+    finally:
+        db.close()
+
+
+@themes_app.command("embed")
+def themes_embed(
+    limit: int = typer.Option(5000, min=1, max=100000),
+):
+    """Generate embeddings for normalized Idea Bank records."""
+    init_db()
+    db = SessionLocal()
+
+    try:
+        def progress(done, total):
+            console.print(
+                f"[cyan]Embedded {done}/{total} ideas[/cyan]"
+            )
+
+        result = embed_ideas(
+            db,
+            limit=limit,
+            progress=progress,
+        )
+        console.print_json(json.dumps(result))
+
+    finally:
+        db.close()
+
+
+@themes_app.command("build")
+def themes_build(
+    threshold: float = typer.Option(
+        0.82,
+        min=0.01,
+        max=1.0,
+    ),
+):
+    """Build persistent themes using complete-link clustering."""
+    init_db()
+    db = SessionLocal()
+
+    try:
+        console.print(
+            "[cyan]Building thematic clusters from the Idea Bank...[/cyan]"
+        )
+        result = build_themes(db, threshold=threshold)
+        console.print_json(json.dumps(result))
+
+    finally:
+        db.close()
+
+
+@themes_app.command("list")
+def themes_list(
+    limit: int = typer.Option(50, min=1, max=500),
+):
+    """List themes and their normalized idea counts."""
+    init_db()
+    db = SessionLocal()
+
+    try:
+        rows = theme_report(db, limit=limit)
+
+        table = Table(title="Project Forge — Thematic Knowledge Map")
+        table.add_column("ID", justify="right")
+        table.add_column("Ideas", justify="right")
+        table.add_column("Status")
+        table.add_column("Theme")
+
+        for row in rows:
+            table.add_row(
+                str(row["id"]),
+                str(row["idea_count"]),
+                row["status"],
+                row["label"][:100],
+            )
+
+        console.print(table)
+        console.print(f"Themes displayed: {len(rows)}")
+
+    finally:
+        db.close()
+
+
+@themes_app.command("show")
+def themes_show(
+    theme_id: int = typer.Argument(..., min=1),
+):
+    """Inspect a theme and all of its member ideas."""
+    init_db()
+    db = SessionLocal()
+
+    try:
+        result = theme_detail(db, theme_id)
+
+        if result is None:
+            console.print(f"[red]Theme {theme_id} not found.[/red]")
+            raise typer.Exit(code=1)
+
+        console.print_json(json.dumps(result, ensure_ascii=False))
 
     finally:
         db.close()

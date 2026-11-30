@@ -359,3 +359,123 @@ class ConceptRelationship(Base):
             name="uq_concept_relationship",
         ),
     )
+
+
+
+class IdeaEmbedding(Base):
+    """Embedding of a normalized Idea Bank record."""
+    __tablename__ = "idea_embeddings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    idea_id: Mapped[int] = mapped_column(
+        ForeignKey("ideas.id", ondelete="CASCADE"), index=True
+    )
+    model: Mapped[str] = mapped_column(String(200), index=True)
+    content_hash: Mapped[str] = mapped_column(String(64), index=True)
+    vector: Mapped[list] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow
+    )
+
+    __table_args__ = (
+        UniqueConstraint("idea_id", "model", name="uq_idea_embedding_model"),
+    )
+
+
+class Theme(Base):
+    """Persistent thematic grouping of related normalized ideas."""
+    __tablename__ = "themes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    fingerprint: Mapped[str] = mapped_column(
+        String(64), unique=True, index=True
+    )
+    label: Mapped[str] = mapped_column(String(300), default="Unlabelled theme")
+    description: Mapped[str] = mapped_column(Text, default="")
+    centroid: Mapped[list] = mapped_column(JSON)
+    embedding_model: Mapped[str] = mapped_column(String(200), index=True)
+    algorithm_version: Mapped[str] = mapped_column(String(40))
+    membership_fingerprint: Mapped[str] = mapped_column(String(64))
+    idea_count: Mapped[int] = mapped_column(Integer, default=0)
+    status: Mapped[str] = mapped_column(
+        String(40), default="unreviewed", index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow
+    )
+
+
+class ThemeIdea(Base):
+    """Many-to-many relationship between themes and ideas."""
+    __tablename__ = "theme_ideas"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    theme_id: Mapped[int] = mapped_column(
+        ForeignKey("themes.id", ondelete="CASCADE"), index=True
+    )
+    idea_id: Mapped[int] = mapped_column(
+        ForeignKey("ideas.id", ondelete="CASCADE"), index=True
+    )
+    similarity: Mapped[float] = mapped_column(Float, default=0.0)
+    membership_type: Mapped[str] = mapped_column(
+        String(30), default="primary"
+    )
+
+    __table_args__ = (
+        UniqueConstraint("theme_id", "idea_id", name="uq_theme_idea"),
+    )
+
+
+class ThematicRun(Base):
+    """Audit record for a complete thematic clustering run."""
+    __tablename__ = "thematic_runs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    status: Mapped[str] = mapped_column(String(30), default="running")
+    embedding_model: Mapped[str] = mapped_column(String(200))
+    algorithm_version: Mapped[str] = mapped_column(String(40))
+    similarity_threshold: Mapped[float] = mapped_column(Float)
+    ideas_considered: Mapped[int] = mapped_column(Integer, default=0)
+    themes_created: Mapped[int] = mapped_column(Integer, default=0)
+    themes_updated: Mapped[int] = mapped_column(Integer, default=0)
+    singleton_themes: Mapped[int] = mapped_column(Integer, default=0)
+    summary: Mapped[str] = mapped_column(Text, default="")
+    errors: Mapped[dict] = mapped_column(JSON, default=dict)
+    started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow
+    )
+    finished_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+
+class ThemeSynthesis(Base):
+    """Cached thematic PM output for a particular theme version."""
+    __tablename__ = "theme_syntheses"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    theme_id: Mapped[int] = mapped_column(
+        ForeignKey("themes.id", ondelete="CASCADE"), index=True
+    )
+    input_fingerprint: Mapped[str] = mapped_column(String(64), index=True)
+    model: Mapped[str] = mapped_column(String(200))
+    status: Mapped[str] = mapped_column(String(30), default="pending")
+    output: Mapped[dict] = mapped_column(JSON, default=dict)
+    candidates_generated: Mapped[int] = mapped_column(Integer, default=0)
+    error: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow
+    )
+    finished_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    __table_args__ = (
+        UniqueConstraint(
+            "theme_id", "input_fingerprint", "model",
+            name="uq_theme_synthesis_version"
+        ),
+    )
