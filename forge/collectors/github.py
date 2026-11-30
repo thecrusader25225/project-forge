@@ -3,7 +3,10 @@ import httpx
 
 from forge.config import get_settings
 from forge.collectors.common import (
-    CollectedSignal, CollectedPage, parse_date, clean_text,
+    CollectedSignal,
+    CollectedPage,
+    parse_date,
+    clean_text,
 )
 
 
@@ -14,11 +17,13 @@ class GitHubCollector:
 
     def iter_pages(self, config: dict, checkpoints: dict):
         settings = get_settings()
+
         headers = {
             "Accept": "application/vnd.github+json",
             "User-Agent": settings.user_agent,
             "X-GitHub-Api-Version": "2022-11-28",
         }
+
         if settings.github_token:
             headers["Authorization"] = f"Bearer {settings.github_token}"
 
@@ -37,64 +42,70 @@ class GitHubCollector:
                 page = int(checkpoint.get("page", 1))
 
                 while (page - 1) * self.PAGE_SIZE < per_query:
-                    remaining = per_query - ((page - 1) * self.PAGE_SIZE)
-                    page_size = min(self.PAGE_SIZE, remaining)
-
                     response = client.get(
                         self.API,
                         params={
                             "q": query,
                             "sort": config.get("sort", "updated"),
                             "order": config.get("order", "desc"),
-                            "per_page": page_size,
+                            "per_page": self.PAGE_SIZE,
                             "page": page,
                         },
                     )
+
                     response.raise_for_status()
                     payload = response.json()
 
                     items = []
+
                     for item in payload.get("items", []):
                         repo_url = item.get("repository_url", "")
                         repo = repo_url.replace(
                             "https://api.github.com/repos/", ""
                         )
+
                         html_url = item.get("html_url", "")
                         title = clean_text(item.get("title"))
                         body = clean_text(item.get("body", ""))[:12000]
 
-                        items.append(CollectedSignal(
-                            source_kind="github_issue",
-                            source_name=f"GitHub Issues: {repo or 'public'}",
-                            source_url=repo_url or "https://github.com",
-                            external_id=str(item.get("id") or html_url),
-                            title=title,
-                            body=body,
-                            url=html_url,
-                            author=(item.get("user") or {}).get("login"),
-                            published_at=parse_date(item.get("created_at")),
-                            raw_metadata={
-                                "repository": repo,
-                                "state": item.get("state"),
-                                "comments": item.get("comments", 0),
-                                "labels": [
-                                    x.get("name")
-                                    for x in item.get("labels", [])
-                                ],
-                                "query": query,
-                            },
-                        ))
+                        items.append(
+                            CollectedSignal(
+                                source_kind="github_issue",
+                                source_name=f"GitHub Issues: {repo or 'public'}",
+                                source_url=repo_url or "https://github.com",
+                                external_id=str(item.get("id") or html_url),
+                                title=title,
+                                body=body,
+                                url=html_url,
+                                author=(item.get("user") or {}).get("login"),
+                                published_at=parse_date(item.get("created_at")),
+                                raw_metadata={
+                                    "repository": repo,
+                                    "state": item.get("state"),
+                                    "comments": item.get("comments", 0),
+                                    "labels": [
+                                        x.get("name")
+                                        for x in item.get("labels", [])
+                                    ],
+                                    "query": query,
+                                },
+                            )
+                        )
 
-                    total_count = min(
-                        int(payload.get("total_count", 0)),
-                        per_query,
+                    total_count = int(payload.get("total_count", 0))
+                    searchable_count = min(
+                        total_count,
                         self.MAX_RESULTS_PER_QUERY,
                     )
+
                     next_page = page + 1
+
                     has_more = (
                         bool(items)
-                        and next_page <= (total_count + self.PAGE_SIZE - 1)
-                        // self.PAGE_SIZE
+                        and next_page <= (
+                            searchable_count + self.PAGE_SIZE - 1
+                        ) // self.PAGE_SIZE
+                        and (page * self.PAGE_SIZE) < per_query
                     )
 
                     yield CollectedPage(
@@ -107,6 +118,7 @@ class GitHubCollector:
 
                     if not has_more:
                         break
+
                     page = next_page
 
     def collect(self, config: dict) -> list[CollectedSignal]:
