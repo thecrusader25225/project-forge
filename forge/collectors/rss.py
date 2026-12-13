@@ -100,13 +100,16 @@ class RSSCollector:
                         },
                     ))
 
+                
                 yield CollectedPage(
                     task_key=task_key,
                     query=feed_url,
                     items=items,
                     next_cursor={"page": 1},
                     has_more=False,
+                    source_exhausted=True,
                 )
+
 
     def collect(self, config: dict) -> list[CollectedSignal]:
         return [

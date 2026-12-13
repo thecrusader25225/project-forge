@@ -1,0 +1,70 @@
+1. Signal Analyst
+GLiNER2
+Specialised
+
+Fastino · Information extraction and classification
+
+Extracts entities, problem descriptions, attributes and relationships from unstructured text. Its schema-driven extraction and classification capabilities make it useful for converting raw signals into structured records. 
+GitHub
+
+
+Alternative: NuExtract 2.0 2B for schema-based structured extraction. MIT licence. 
+Hugging Face
+
+
+
+2. Mechanism Analyst
+Qwen2.5-Coder-7B-Instruct
+Domain-specialised
+
+Alibaba · Code-specialised language model
+
+Useful for interpreting software architecture, APIs, dependencies, technical failures and implementation constraints.
+
+Limitation: code specialisation does not equal causal reasoning. It should generate mechanism hypotheses that are checked against evidence.
+
+
+3. Discovery Agent
+BGE-M3 + HDBSCAN
+Task-specialised
+
+BAAI · Embedding and clustering pipeline
+
+Retrieves semantically related problems, then clusters them using density-based clustering. A language model can label and explain the resulting clusters.
+
+This should primarily be an algorithmic discovery stage, not another LLM agent.
+
+
+4. Critic Agent
+Prometheus 2 7B
+Specialised evaluator
+
+KAIST and collaborators · Apache 2.0
+
+Fine-tuned specifically for evaluating model outputs. Supports rubric-based scoring and pairwise comparisons. This is a much closer match to an actual critic than another general-purpose model. 
+prometheus-eval/prometheus-7b-v2.0 at main+1
+
+
+It still needs a Forge-specific rubric for cluster coherence, evidence quality and false associations.
+
+
+5. Opportunity Analyst
+Qwen3-8B + structured product analysis
+No strong specialist identified
+
+Product opportunity discovery combines user research, technical feasibility, differentiation and business reasoning. I would not pretend a coding or finance model is specifically trained for this task.
+
+Use a general reasoning model with a strict product-analysis schema, grounded in accepted clusters.
+
+
+6. Validation Agent
+DeBERTa-v3-base-MNLI-FEVER-ANLI
+Specialised verifier
+
+MoritzLaurer · Natural language inference
+
+Evaluates claim/evidence pairs as entailment, contradiction or neutral. Trained using MNLI, FEVER and ANLI. 
+GitHub
+
+
+Pair it with source retrieval, citation tracking and claim decomposition. It cannot establish whether an opportunity has market demand by itself.

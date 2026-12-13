@@ -51,6 +51,7 @@ def content_hash(title: str, body: str, url: str) -> str:
     payload = f"{clean_text(title).lower()}|{clean_text(body).lower()}|{canonical_url(url)}"
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
+
 @dataclass
 class CollectedPage:
     task_key: str
@@ -58,3 +59,4 @@ class CollectedPage:
     items: list[CollectedSignal]
     next_cursor: dict
     has_more: bool
+    source_exhausted: bool = False

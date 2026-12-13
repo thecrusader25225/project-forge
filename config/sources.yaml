@@ -17,7 +17,7 @@ github:
     - 'is:issue is:open "memory leak"'
     - 'is:issue is:open "performance issue"'
 
-  per_query: 20
+  per_query: 1000
   sort: updated
   order: desc
 
@@ -30,7 +30,7 @@ hackernews:
     - '"frustrated with"'
     - '"missing feature"'
 
-  per_query: 20
+  per_query: 1000
 
 rss:
   enabled: true
@@ -41,4 +41,17 @@ rss:
     - name: GitHub Blog
       url: https://github.blog/feed/
 
-  per_feed: 20
+  per_feed: 100
+
+stackoverflow:
+  enabled: true
+  queries:
+    - "looking for an alternative"
+    - "how to automate"
+    - "is there a tool"
+    - "workaround"
+    - "unable to"
+    - "not supported"
+    - "performance issue"
+    - "deployment problem"
+  per_query: 1000

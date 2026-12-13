@@ -39,6 +39,10 @@ class GitHubCollector:
             for query in config.get("queries", []):
                 task_key = query.strip()
                 checkpoint = checkpoints.get(task_key, {})
+
+                if checkpoint.get("backfill_complete", False):
+                    continue
+
                 page = int(checkpoint.get("page", 1))
 
                 while (page - 1) * self.PAGE_SIZE < per_query:
@@ -52,7 +56,6 @@ class GitHubCollector:
                             "page": page,
                         },
                     )
-
                     response.raise_for_status()
                     payload = response.json()
 
@@ -93,19 +96,34 @@ class GitHubCollector:
                         )
 
                     total_count = int(payload.get("total_count", 0))
-                    searchable_count = min(
+                    incomplete = bool(payload.get("incomplete_results", False))
+
+                    accessible_count = min(
                         total_count,
                         self.MAX_RESULTS_PER_QUERY,
                     )
+                    accessible_pages = (
+                        accessible_count + self.PAGE_SIZE - 1
+                    ) // self.PAGE_SIZE
 
                     next_page = page + 1
 
+                    source_exhausted = (
+                        not incomplete
+                        and (
+                            total_count == 0
+                            or (
+                                total_count <= self.MAX_RESULTS_PER_QUERY
+                                and next_page > accessible_pages
+                            )
+                        )
+                    )
+
                     has_more = (
-                        bool(items)
-                        and next_page <= (
-                            searchable_count + self.PAGE_SIZE - 1
-                        ) // self.PAGE_SIZE
-                        and (page * self.PAGE_SIZE) < per_query
+                        not source_exhausted
+                        and bool(items)
+                        and next_page <= accessible_pages
+                        and page * self.PAGE_SIZE < per_query
                     )
 
                     yield CollectedPage(
@@ -114,6 +132,7 @@ class GitHubCollector:
                         items=items,
                         next_cursor={"page": next_page},
                         has_more=has_more,
+                        source_exhausted=source_exhausted,
                     )
 
                     if not has_more:
