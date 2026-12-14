@@ -9,7 +9,7 @@ from forge.assessment.common import (
 )
 
 MODEL = "qwen3:8b"
-VERSION = "1"
+VERSION = "2"
 
 PARAMETERS = [
     "severity",
@@ -89,7 +89,31 @@ You are evaluating the quality and significance of a reported problem.
 Evaluate the following seven parameters independently:
 
 1. severity: How serious are the consequences of this problem?
-2. frequency: How often does this problem occur?
+
+2. frequency: How frequently does the problem occur?
+
+Evaluate frequency using:
+- Measured occurrence rates (e.g. 9 failures in 253 runs).
+- Explicit recurrence statements (e.g. happens every deployment).
+- Repeated reports from independent users.
+- Recurring problems inherent in a repeated workflow.
+
+Scoring guidance:
+1 = Rare or exceptional
+2 = Occasional
+3 = Sometimes
+4 = Frequent
+5 = Very frequent or nearly every occurrence
+
+Important:
+- Do not require daily, weekly, or monthly frequency.
+- A measured failure rate is valid frequency evidence.
+- Distinguish the number of reports from the frequency of the underlying problem.
+- Multiple reports alone do not establish recurrence.
+- A single isolated incident without recurrence information should receive null.
+- Cite the Signal IDs supporting the frequency assessment.
+- Explain the evidence type used.
+
 3. user_breadth: How broad is the affected user population?
 4. economic_impact: How significant is its financial cost or loss?
 5. productivity_impact: How much time, effort, or productivity does it affect?
@@ -103,7 +127,13 @@ Scoring:
 - 4 = high
 - 5 = very high
 - null = insufficient evidence to make a reasonable assessment
-
+- For measured rates, calculate the occurrence percentage.
+- Consider the denominator, not just the number of failures.
+- A low failure percentage must not automatically receive a high score.
+- Explain the measured rate when numerical evidence is available.
+- Do not assume that a measured rate from one environment
+  represents all users or environments.
+  
 Rules:
 - Evaluate only what the supplied evidence supports.
 - Do not invent statistics, user counts, financial figures, or facts.
@@ -117,6 +147,8 @@ Rules:
 - Return valid JSON only. No Markdown or additional text.
 - Do not assign a numerical score based solely on hypothetical consequences.
 - For productivity impact, require evidence of actual time, effort, workflow disruption, or recurring workarounds. Otherwise return null.
+- For frequency, do not return null merely because a time-based
+frequency is unavailable. A measured occurrence rate is sufficient.
 
 IMPORTANT: Keep these dimensions independent.
 
@@ -203,6 +235,7 @@ def evaluate_idea(context):
         signal["id"] for signal in context["signals"]
     }
 
+    prompt = build_prompt(context)
     last_error = None
 
     for attempt in range(3):
@@ -219,25 +252,30 @@ def evaluate_idea(context):
                     },
                     {
                         "role": "user",
-                        "content": build_prompt(context),
+                        "content": prompt,
                     },
                 ],
                 format="json",
                 options={"temperature": 0.1},
             )
 
-            raw = response["message"]["content"]
-            result = json.loads(raw)
+            result = json.loads(
+                response["message"]["content"]
+            )
 
             return validate_result(result, valid_signal_ids)
 
         except (ValueError, json.JSONDecodeError) as error:
             last_error = error
+            prompt = (
+                build_prompt(context)
+                + f"\nYour previous response failed validation: {error}."
+                + "\nCorrect the issue and return the complete JSON."
+            )
 
     raise ValueError(
         f"Invalid model output after 3 attempts: {last_error}"
     )
-
 
 def run(force=False, limit=None):
     processed = 0
