@@ -18,10 +18,12 @@ if __name__ == "__main__":
         action="store_true",
         help="Re-evaluate previously processed Ideas",
     )
+    parser.add_argument("--offset", type=int, default=0)
 
     args = parser.parse_args()
 
     run(
         force=args.force,
         limit=args.limit,
+        offset=args.offset   
     )

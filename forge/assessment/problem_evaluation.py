@@ -133,7 +133,7 @@ Scoring:
 - Explain the measured rate when numerical evidence is available.
 - Do not assume that a measured rate from one environment
   represents all users or environments.
-  
+
 Rules:
 - Evaluate only what the supplied evidence supports.
 - Do not invent statistics, user counts, financial figures, or facts.
@@ -149,6 +149,15 @@ Rules:
 - For productivity impact, require evidence of actual time, effort, workflow disruption, or recurring workarounds. Otherwise return null.
 - For frequency, do not return null merely because a time-based
 frequency is unavailable. A measured occurrence rate is sufficient.
+
+EXPLANATION REQUIREMENTS:
+
+- Each explanation must contain no more than 20 words.
+- Prefer one concise sentence.
+- Avoid repeating the parameter definition.
+- State the actual evidence or why evidence is insufficient.
+- Do not repeat information already captured by the score or Signal IDs.
+- Never sacrifice evidence accuracy for brevity.
 
 IMPORTANT: Keep these dimensions independent.
 
@@ -258,7 +267,10 @@ def evaluate_idea(context):
                 format="json",
                 options={"temperature": 0.1},
             )
-
+            print(
+                f"Input tokens: {response.get('prompt_eval_count', 'unknown')}, "
+                f"Output tokens: {response.get('eval_count', 'unknown')}"
+            )
             result = json.loads(
                 response["message"]["content"]
             )
@@ -277,7 +289,7 @@ def evaluate_idea(context):
         f"Invalid model output after 3 attempts: {last_error}"
     )
 
-def run(force=False, limit=None):
+def run(force=False, limit=None, offset=0):
     processed = 0
     skipped = 0
     failed = 0
@@ -285,6 +297,8 @@ def run(force=False, limit=None):
     with connect() as connection:
         ideas = get_ideas(connection)
 
+        ideas = ideas[offset:]
+        
         if limit is not None:
             ideas = ideas[:limit]
 
